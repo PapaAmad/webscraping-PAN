@@ -1,6 +1,6 @@
 # Rendus de travaux pratiques | Web scraping, ENSAE Dakar 2026 2027
 
-Ce dépôt rassemble mes rendus pour le cours de web scraping dispensé par [Monsieur Mansour Kama SANE](https://github.com/MKSANE981). Les travaux pratiques seront ajoutés au fur et à mesure.
+Ce dépôt rassemble mes rendus pour le cours de web scraping dispensé par [Monsieur Mansour Kama SANNEH](https://github.com/MKSANE981). Les travaux pratiques seront ajoutés au fur et à mesure.
 
 **Étudiant :** Papa Amadou NIANG
 
