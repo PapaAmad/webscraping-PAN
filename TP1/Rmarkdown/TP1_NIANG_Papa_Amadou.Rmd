@@ -1,0 +1,440 @@
+---
+title: "TP1 : des listes à une API web"
+author: "NIANG Papa Amadou"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, error = TRUE)
+library(httr2)
+library(jsonlite)
+# install.packages("dplyr")
+library(dplyr)
+# install.packages("ggplot2")
+library(ggplot2)
+dir.create("data/raw", recursive = TRUE, showWarnings = FALSE)
+```
+
+# Objectifs
+
+- Créer et lire des listes, y compris imbriquées, et les transformer en tableau.
+- Interroger directement une API web, avec des paramètres, un délai maximal et de nouveaux essais.
+- Récupérer toutes les pages d'une réponse, poliment.
+- Transformer une réponse JSON imbriquée en un tableau propre.
+- Décrire les données et interpréter les résultats avec prudence.
+
+# Consignes
+
+- **Partie 1, exercice d'échauffement :** en classe, **non noté**, corrigé ensemble question par question. Les bonnes explications donnent un bonus.
+- **Partie 2, TP1 :** **noté sur 20**, travail individuel, à rendre pour **le vendredi 11 décembre**.
+- Rendez le fichier **R Markdown**, nommé `TP1_Nom_Prenom.Rmd`. Il doit se compiler (Knit) sans aucune erreur.
+- Les outils d'IA sont autorisés, mais vous devez comprendre chaque ligne : on peut vous demander d'expliquer votre code à l'oral.
+- Jusqu'à **2 points sont retirés** si : le fichier ne se compile pas, les données brutes ne sont pas enregistrées dans `data/raw/`, une clé ou un mot de passe apparaît, ou les sources et licences manquent.
+
+# Barème (partie 2)
+
+| Question  | Sujet                                 | Type      | Points |
+|-----------|---------------------------------------|-----------|--------|
+| Q1        | Une fonction d'appel réutilisable     | Expliquer | 4      |
+| Q2        | Récupérer toutes les pages            | Expliquer | 4      |
+| Q3        | Des enregistrements au tableau propre | Compléter | 3      |
+| Q4        | Météo quotidienne (Open-Meteo)        | Compléter | 3      |
+| Q5        | Statistiques et graphiques            | Écrire    | 4      |
+| Q6        | Interprétation, limites et sources    | Écrire    | 2      |
+| **Total** |                                       |           | **20** |
+
+**Expliquer :** le code est donné, vous l'expliquez. **Compléter :** terminez la fonction ou les trous. **Écrire :** vous écrivez le code ou le texte.
+
+`BLANK` et `TODO` indiquent ce que vous devez écrire. Tant que ce n'est pas fait, certains blocs affichent une erreur : c'est normal.
+
+# Partie 1 : exercice d'échauffement (non noté)
+
+## A. Objets et listes
+
+### A1. Un vecteur et une liste (Expliquer)
+
+Exécutez le code. **Quelle est la différence entre `prices` et `student` ?**
+
+```{r a1}
+prices <- c(250, 300, 275)                      # un vecteur
+student <- list(name = "Awa", age = 22,
+                courses = c("Statistics", "Web Scraping"))   # une liste
+
+str(prices)
+str(student)
+```
+
+**Votre réponse :**
+
+`prices` est un vecteur de nombres. `student` est une liste dont les éléments ont un nom et peuvent être de types différents.
+
+### A2. Lire à l'intérieur d'une liste (Compléter)
+
+Remplacez chaque `BLANK` pour obtenir : le nom, le **deuxième** cours et le **dernier** prix.
+
+```{r a2}
+student$name                  # le nom
+student$courses[2]       # le deuxième cours
+prices[length(prices)]    # le dernier prix. PS : pour R le premier indice c'est 1
+```
+
+**Votre réponse :**
+
+On obtient Awa, Web Scraping et 275.
+
+## B. La réponse d'une API
+
+### B1. Interroger la Banque mondiale (Expliquer)
+
+Exécutez le code. **Que fait chacune des trois lignes après `url` ?**
+
+```{r b1}
+url <- "https://api.worldbank.org/v2/country/SEN/indicator/NY.GDP.MKTP.CD?format=json&per_page=5"
+resp <- request(url) |> req_perform()
+resp_status(resp)
+data <- resp_body_json(resp)
+str(data)
+```
+
+**Votre réponse :**
+
+La première ligne après `url` envoie la requête. `resp_status()` affiche le code HTTP, ici 200. `resp_body_json()` lit le JSON et le convertit en objets R. La dernière ligne enregistre le JSON brut.
+
+### B2. Observer la structure (Écrire)
+
+Combien d'éléments contient `data` ? Qu'y a-t-il dans chacun ? Combien y a-t-il de pages et d'enregistrements au total ?
+
+```{r b2}
+length(data)
+data[[1]]$pages
+data[[1]]$total
+length(data[[2]])
+```
+
+**Votre réponse :**
+
+Notre base de données contient 2 éléments. Le premier donne les informations sur la pagination et le second contient les `r length(data[[2]])` enregistrements de la première page. L'API indique `r data[[1]]$pages` pages et `r data[[1]]$total` enregistrements au total.
+
+### B3. Un enregistrement (Compléter)
+
+Obtenez l'année, la valeur et le nom du pays du **premier** enregistrement.
+
+```{r b3}
+records <- data[[2]]
+first <- records[[1]]
+first
+first$date                 # l'année
+first$value                    # la valeur
+first$country$value            # le nom du pays
+```
+
+**Votre réponse :**
+
+La valeur du PIB pour le Senegal en 2025 est de 37006536238
+
+### B4. Le PIB de 2023 (Écrire)
+
+Écrivez une fonction `gdp_of(records, year)` qui renvoie le PIB d'une année, puis appelez-la pour **2023**. (Attention : quel est le type de l'année dans les données ?)
+
+```{r b4}
+gdp_of <- function(records, year) {
+  # TODO : parcourir les enregistrements et renvoyer la valeur de cette année
+  for (record in records) {
+    if (record$date == as.character(year)) {
+      return(record$value)
+    }
+  }
+}
+
+gdp_of(records, 2023)
+```
+
+**Votre réponse :**
+
+Le PIB du Sénégal en 2023 est de 37006536238.
+
+### B5. Des listes au tableau (Écrire)
+
+Écrivez une fonction `to_table(records)` qui renvoie un tableau à deux colonnes, `year` et `value`.
+
+```{r b5}
+to_table <- function(records) {
+  # TODO : renvoyer un data.frame avec les colonnes year et value
+  data.frame(
+    year = vapply(records, function(r) as.integer(r$date), integer(1)),
+    value = vapply(records, function(r) {
+      if (is.null(r$value)) NA_real_ else r$value
+    }, numeric(1))
+  )
+}
+
+to_table(records)
+```
+
+**Votre réponse :**
+
+Le résultat est ci dessus.
+
+# Partie 2 : TP1 (20 points)
+
+## C. Appeler l'API
+
+### Q1. Une fonction d'appel réutilisable (Expliquer, 4 points)
+
+Le code est donné. Exécutez-le, puis répondez (1 point chacune) :
+
+a.  Que fait `!!!query` ?
+b.  À quoi sert `req_timeout(30)` ?
+c.  Quels codes de statut déclenchent un nouvel essai, et pourquoi pas 404 ?
+d.  Que renvoie la fonction, et que se passe-t-il pour la page qui n'existe pas ?
+
+```{r get-json}
+get_json <- function(url, query = list(), retries = 3) {
+  resp <- request(url) |>
+    req_url_query(!!!query) |>
+    req_user_agent("ENSAE-course-TP1 (educational use)") |>
+    req_timeout(30) |>
+    req_retry(
+      max_tries = retries,
+      is_transient = \(r) resp_status(r) %in% c(429, 500, 502, 503, 504)
+    ) |>
+    req_perform()
+  resp_body_json(resp)
+}
+
+# essai sur une page qui n'existe pas
+tryCatch(get_json("https://api.worldbank.org/v2/this-does-not-exist"),
+         error = function(e) conditionMessage(e))
+```
+
+**Votre réponse :**
+
+a.  `!!!query` déplie la liste des paramètres. `req_url_query()` ajoute chaque paramètre à l'URL.
+b.  `req_timeout(30)` limite chaque tentative à 30 secondes.
+c.  La fonction retente après un code 429, 500, 502, 503 ou 504, car une surcharge ou une panne temporaire peut disparaître. Le code 404 indique une ressource introuvable. Il faut alors vérifier l'adresse.
+d.  Si la requête réussit et que le corps est en JSON, la fonction renvoie le JSON converti en objets R. Pour l'adresse de l'exemple, `req_perform()` lève une erreur HTTP 404 et `tryCatch()` affiche son message.
+
+### Q2. Récupérer toutes les pages (Expliquer, 4 points)
+
+Le code est donné. Exécutez-le, puis répondez (1 point chacune) :
+
+a.  Comment la boucle sait-elle quand s'arrêter ?
+b.  Pourquoi la réponse est-elle découpée en pages, et que perdrait-on avec la première seulement ?
+c.  À quoi sert `Sys.sleep(0.5)` ?
+d.  Pourquoi enregistre-t-on la réponse brute avant de nettoyer ?
+
+```{r pages}
+waemu <- c("BEN", "BFA", "CIV", "GNB", "MLI", "NER", "SEN", "TGO")
+
+wb_indicator <- function(indicator) {
+  url <- paste0("https://api.worldbank.org/v2/country/",
+                paste(waemu, collapse = ";"), "/indicator/", indicator)
+  rows <- list()
+  page <- 1
+  repeat {
+    payload <- get_json(url, list(format = "json", date = "2010:2023",
+                                  per_page = 50, page = page))
+    rows <- c(rows, payload[[2]])
+    cat("page", page, "of", payload[[1]]$pages, "\n")
+    if (page >= payload[[1]]$pages) break
+    page <- page + 1
+    Sys.sleep(0.5)
+  }
+  writeLines(toJSON(rows, auto_unbox = TRUE, null = "null"),
+             file.path("data/raw", paste0("wb_", indicator, ".json")))
+  rows
+}
+
+gdp_rows  <- wb_indicator("NY.GDP.MKTP.KD.ZG")   # croissance du PIB (% annuel)
+infl_rows <- wb_indicator("FP.CPI.TOTL.ZG")      # inflation (% annuel)
+length(gdp_rows)
+```
+
+**Votre réponse :**
+
+a.  La boucle s'arrête quand le numéro de la page atteint le nombre total de pages indiqué par l'API.
+b.  La pagination limite la taille de chaque réponse. La première page contient 50 lignes sur `r length(gdp_rows)`, ce qui laisse `r length(gdp_rows) - 50` lignes sur les pages suivantes.
+c.  `Sys.sleep(0.5)` espace les requêtes d'une demi-seconde pour ménager le serveur.
+d.  Les enregistrements bruts permettent de vérifier les transformations et de reprendre le nettoyage à partir des mêmes données.
+
+## D. Construire les tableaux
+
+### Q3. Des enregistrements au tableau propre (Compléter, 3 points)
+
+Complétez la fonction `rows_to_df(rows, name)` : elle renvoie les colonnes `iso3`, `country`, `year` et une colonne de valeurs nommée `name`. Expliquez ensuite en deux lignes ce que devient une valeur manquante.
+
+```{r table}
+rows_to_df <- function(rows, name) {
+  # TODO : construire un data.frame avec iso3, country, year (entier) et value
+  #       indice : sapply(rows, function(r) r$countryiso3code)
+  #       une valeur manquante arrive en NULL : la transformer en NA
+  result <- data.frame(
+    iso3 = vapply(rows, function(r) r$countryiso3code, character(1)),
+    country = vapply(rows, function(r) r$country$value, character(1)),
+    year = vapply(rows, function(r) as.integer(r$date), integer(1)),
+    value = vapply(rows, function(r) {
+      if (is.null(r$value)) NA_real_ else r$value
+    }, numeric(1))
+  )
+  # TODO : renommer la colonne "value" avec name, puis renvoyer le tableau
+  names(result)[4] <- name
+  result
+}
+
+gdp  <- rows_to_df(gdp_rows, "gdp_growth")
+infl <- rows_to_df(infl_rows, "inflation")
+wb   <- merge(gdp, infl, by = c("iso3", "country", "year"))
+
+dim(wb)
+colSums(is.na(wb))
+```
+
+**Votre réponse :**
+
+Une valeur `null` du JSON arrive en R sous la forme `NULL`. On la remplace par `NA_real_` pour garder la ligne et conserver une colonne numérique.
+
+### Q4. Météo quotidienne (Open-Meteo) (Compléter, 3 points)
+
+Complétez la fonction `get_weather(latitude, longitude, year)`. Appelez-la ensuite pour une ville et une année **autres que Dakar 2023**, et dites où vous avez trouvé les coordonnées.
+
+```{r weather}
+get_weather <- function(latitude, longitude, year) {
+  # TODO : appeler https://archive-api.open-meteo.com/v1/archive avec get_json()
+  #       paramètres : latitude, longitude, start_date, end_date (AAAA-MM-JJ), timezone = "auto"
+  #       daily = "temperature_2m_max,temperature_2m_min,precipitation_sum"
+  url <- "https://archive-api.open-meteo.com/v1/archive"
+  payload <- get_json(url, list(
+    latitude = latitude,
+    longitude = longitude,
+    start_date = paste0(year, "-01-01"),
+    end_date = paste0(year, "-12-31"),
+    timezone = "auto",
+    daily = "temperature_2m_max,temperature_2m_min,precipitation_sum"
+  ))
+  # TODO : enregistrer la réponse brute dans data/raw/weather.json
+  writeLines(toJSON(payload, auto_unbox = TRUE, null = "null", digits = NA),
+             "data/raw/weather.json", useBytes = TRUE)
+
+  # TODO : renvoyer un data.frame avec date, tmax, tmin, rain
+  daily <- payload$daily
+  as_number <- function(x) {
+    vapply(x, function(value) {
+      if (is.null(value)) NA_real_ else value
+    }, numeric(1))
+  }
+
+  data.frame(
+    date = as.Date(unlist(daily$time)),
+    tmax = as_number(daily$temperature_2m_max),
+    tmin = as_number(daily$temperature_2m_min),
+    rain = as_number(daily$precipitation_sum)
+  )
+}
+
+weather <- get_weather(latitude = 5.30966, longitude = -4.01266, year = 2024)
+dim(weather)
+```
+
+**Votre réponse :**
+
+J'ai choisi Abidjan en 2024. Les coordonnées viennent de [GeoNames](https://www.geonames.org/2293538/abidjan.html). Le tableau contient 366 lignes, une pour chaque jour de cette année bissextile.
+
+## E. Analyse
+
+### Q5. Statistiques et graphiques (Écrire, 4 points)
+
+Complétez les quatre fonctions (1 point chacune).
+
+```{r stats}
+summary_by_country <- function(wb) {
+  # TODO : par pays : nombre de valeurs, moyenne, médiane, écart-type de gdp_growth
+  wb |>
+    group_by(country) |>
+    summarise(
+      effectif = sum(!is.na(gdp_growth)),
+      moyenne = mean(gdp_growth, na.rm = TRUE),
+      mediane = median(gdp_growth, na.rm = TRUE),
+      ecart_type = sd(gdp_growth, na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+  arrange(desc(moyenne))
+}
+
+plot_growth <- function(wb) {
+  # TODO : croissance du PIB dans le temps, une courbe par pays, avec titre et noms des axes
+  ggplot(wb, aes(x = year, y = gdp_growth, color = country)) +
+    geom_line() +
+    labs(title = "Croissance annuelle du PIB dans l'UEMOA",
+         x = "Année", y = "Croissance du PIB (%)", color = "Pays") +
+    theme_minimal()
+}
+
+plot_monthly_rain <- function(weather) {
+  # TODO : pluie totale par mois, en diagramme en barres
+  pluie <- weather |>
+    mutate(mois = format(date, "%m")) |>
+    group_by(mois) |>
+    summarise(total = sum(rain), .groups = "drop")
+
+  ggplot(pluie, aes(x = mois, y = total)) +
+    geom_col(fill = "steelblue") +
+    labs(title = "Précipitations mensuelles à Abidjan en 2024",
+         x = "Mois", y = "Précipitations totales (mm)") +
+    theme_minimal()
+}
+
+test_growth_inflation <- function(wb) {
+  # TODO : test de Spearman entre gdp_growth et inflation
+  pairs <- wb[complete.cases(wb[c("gdp_growth", "inflation")]), ]
+  cor.test(pairs$gdp_growth, pairs$inflation, method = "spearman", exact = FALSE)
+}
+
+resume <- summary_by_country(wb)
+resume
+plot_growth(wb)
+plot_monthly_rain(weather)
+test <- test_growth_inflation(wb)
+test
+```
+
+**Votre réponse :**
+
+Le tableau résume les taux de croissance disponibles pour chaque pays. Le premier graphique suit ces taux dans le temps et le deuxième additionne les précipitations par mois. Le test de Spearman compare les rangs de la croissance et de l'inflation.
+
+### Q6. Interprétation, limites et sources (Écrire, 2 points)
+
+```{r interpretation, include=FALSE}
+plus_forte <- resume[1, ]
+plus_faible <- resume[nrow(resume), ]
+rho <- unname(test$estimate)
+n_paires <- sum(complete.cases(wb[c("gdp_growth", "inflation")]))
+nombre_fr <- function(x, digits = 2) {
+  formatC(x, format = "f", digits = digits, decimal.mark = ",")
+}
+conclusion <- if (test$p.value < 0.05) {
+  "Le test indique une association statistiquement significative au seuil de 5 %."
+} else {
+  "Au seuil de 5 %, le test ne met pas en évidence d'association statistiquement significative."
+}
+```
+
+Avec des chiffres tirés de vos propres résultats :
+
+1.  Quels pays ont connu la croissance la plus forte et la plus faible ? Y a-t-il un lien entre croissance et inflation, et que signifie la p-valeur ? (1 pt)
+2.  Donnez deux limites de votre analyse et citez vos sources avec leurs licences. (1 pt)
+
+**Votre réponse :**
+
+Entre 2010 et 2023, **`r plus_forte$country`** a la croissance annuelle moyenne du PIB la plus forte (`r nombre_fr(plus_forte$moyenne)` %). **`r plus_faible$country`** a la plus faible (`r nombre_fr(plus_faible$moyenne)` %).
+
+Sur les `r n_paires` couples pays-année complets, le coefficient de Spearman vaut **`r nombre_fr(rho)`** et la p-valeur vaut **`r nombre_fr(test$p.value, 3)`**. `r conclusion` Si la corrélation de Spearman est nulle et que les hypothèses du test sont vérifiées, la p-valeur est la probabilité d'obtenir un résultat au moins aussi extrême que celui observé.
+
+1.  Le test regroupe plusieurs années d'un même pays. Ces observations peuvent se ressembler, ce qui limite la portée de la p-valeur calculée en supposant des observations indépendantes.
+2.  Le test mesure une association. Des facteurs comme les chocs sur les prix de l'énergie peuvent aussi influencer la croissance et l'inflation, donc le résultat ne permet pas d'établir un effet causal.
+
+- Banque mondiale, *World Development Indicators*, licence CC BY 4.0. [PIB courant](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD), [croissance du PIB](https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG) et [inflation](https://data.worldbank.org/indicator/FP.CPI.TOTL.ZG).
+- Open-Meteo, données historiques quotidiennes, licence CC BY 4.0. [Documentation](https://open-meteo.com/en/docs/historical-weather-api) et [conditions](https://open-meteo.com/en/terms).
+- GeoNames, coordonnées d'Abidjan, licence CC BY 4.0. [Fiche de la ville](https://www.geonames.org/2293538/abidjan.html) et [conditions](https://www.geonames.org/about.html).
